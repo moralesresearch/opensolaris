@@ -69,6 +69,7 @@ def relocate(text):
     for a, b in (('/usr/share/zoneinfo', '/usr/share/lib/zoneinfo'), ('/usr/share/hwdata', '/opt/local/share/hwdata'),
                  ('/usr/share/gettext', '/opt/local/share/gettext'), ('/usr/share/aclocal', '/opt/local/share/aclocal')):
         text = text.replace(a, b)
+    text = re.sub(r'(?<![\w./}\-])usr/(?=(?:lib|share|bin|include)\b)', PREFIX[1:] + '/', text)
     return re.sub(r'(?<!local)/usr(?=[/"\s]|$)(?!/bin/(?:true|false|env))(?!/xpg)(?!/share/lib/zoneinfo)', PREFIX, text, flags=re.M)
 
 
@@ -284,7 +285,7 @@ class Port:
                 break
         res['patches'], res['rules'] = patched, self.applied
         if rc:
-            res['status'] = 'failed'
+            res['status'] = 'blocked' if any('ours' in d for d in res['deps_missing']) and ph == 'build' else 'failed'
             res['error'] = self.excerpt(out)
         else:
             res['status'] = 'patched' if patched else 'auto' if self.applied else 'untouched'
@@ -332,12 +333,13 @@ class Port:
             return 'none'
         env = dict(os.environ, **self.env, DISPLAY=':99', PORTER_ENV='')
         try:
-            r = sh(['gmake', '-k', 'check'], cwd=os.path.dirname(mk[0]), env=env, timeout=300)
-        except subprocess.TimeoutExpired:
-            return 'timed out'
-        open(f'{self.args.out}/logs/{self.name}.check.log', 'w').write(r.stdout)
-        p, f = len(re.findall(r'^PASS:', r.stdout, re.M)), len(re.findall(r'^FAIL:', r.stdout, re.M))
-        return f'{p} passed, {f} failed' if p + f else ('no test cases' if r.returncode == 0 else 'error')
+            r = sh(['gmake', '-k', 'check'], cwd=os.path.dirname(mk[0]), env=env, timeout=150)
+            out, rc, late = r.stdout, r.returncode, ''
+        except subprocess.TimeoutExpired as e:
+            out, rc, late = (e.stdout or b'').decode(errors='replace') if isinstance(e.stdout, bytes) else e.stdout or '', 1, ', then hung'
+        open(f'{self.args.out}/logs/{self.name}.check.log', 'w').write(out)
+        p, f = len(re.findall(r'^PASS:?', out, re.M)), len(re.findall(r'^FAIL:?', out, re.M))
+        return (f'{p} passed, {f} failed' if p + f else 'no test cases' if rc == 0 else 'hung' if late else 'error') + (late if p + f else '')
 
 
 def order(names, recipes):
@@ -382,7 +384,7 @@ for n in todo:
     results.append(r)
     print(f"{n:24} {r['status']:9} {r['attempts']} tries {r['seconds']:5}s  {' '.join(a['rule'] for a in r['rules'])}"
           f"  tests: {r['tests']}" + (f"  UNRESOLVED {r['unresolved']}" if r.get('unresolved') else ''), flush=True)
-    if r['status'] == 'failed':
+    if r['status'] in ('failed', 'blocked'):
         print('    missing:', r['deps_missing'], '\n    ' + r['error'][-1800:].replace('\n', '\n    '), flush=True)
     json.dump(results, open(args.out + '/results.json', 'w'), indent=1)
 with open(args.out + '/report.md', 'w') as f:

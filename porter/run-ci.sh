@@ -23,6 +23,6 @@ python3 -u porter.py --recipes ../voltos/packages --out results --tests "$@"
 [ -x after.sh ] && ./after.sh
 cat results/report.md
 # Results also go to the job log, for readers that cannot fetch artifacts.
-(cd results && gtar czf - report.md results.json changes $(cd . ; ls logs/*.log | grep -v check) $(ls *.png 2>/dev/null)) > /var/tmp/r.tgz
+(cd results && gtar czf - report.md results.json changes $(cd . ; ls logs/*.log ) $(ls *.png 2>/dev/null)) > /var/tmp/r.tgz
 echo "RESULTS-BEGIN"; base64 -w 200 /var/tmp/r.tgz; echo "RESULTS-END"
 exit 0

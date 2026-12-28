@@ -12,6 +12,6 @@ eval $(dbus-launch --sh-syntax)
 run() { command -v "$1" >/dev/null || { echo "demo: no $1"; return; }; "$@" >results/logs/demo-$1.log 2>&1 & sleep ${W:-4}
         kill -0 $! 2>/dev/null && echo "demo: $1 runs" || { echo "demo: $1 exited"; tail -5 results/logs/demo-$1.log; }; }
 run metacity; run gnome-panel; run nautilus --no-default-window; run gnome-terminal; run gedit; run gcalctool; run gtk-demo
-sleep 4; /opt/local/bin/import -window root results/demo.png && ls -l results/demo.png
+sleep 4; { magick import -window root results/demo.png || import -window root results/demo.png; } 2>&1 | tail -3; ls -l results/demo.png
 ldd $P/bin/gtk-demo 2>/dev/null | grep -i 'gtk-x11\|gdk-x11'
 kill $DBUS_SESSION_BUS_PID; pkill -x Xvfb

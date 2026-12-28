@@ -83,7 +83,7 @@ RULES = [
  dict(id='sh-local', re=r"autogen\.sh\[\d+\].*local: not found", recipe=(r"(?<![\w/ ] )(\s)\./autogen\.sh", r'\1bash ./autogen.sh'),
       why='the script needs bash; /bin/sh is ksh93'),
  dict(id='glib-gir', re=r"Couldn't find include 'G\w+-2\.0\.gir'", dep=['glib2-introspection'], why='glib introspection data is packaged separately'),
- dict(id='am-nls', re=r"undefined or overquoted macro: AM_NLS", dep=['gettext-m4'], why='gettext m4 files are packaged separately'),
+ dict(id='am-nls', re=r"undefined or overquoted macro: AM_NLS|cannot stat .*nls\.m4", dep=['gettext-m4'], why='gettext m4 files are packaged separately'),
  # --- configure options
  dict(id='disable-option', re=r"Use --disable-([\w-]+) to disable", recipe=(r"\./configure(?! --disable-{0}\b)", './configure --disable-{0}'),
       why='configure names the option itself'),
