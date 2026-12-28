@@ -1,0 +1,37 @@
+# The OpenSun OS package porter: builds the desktop's packages on illumos.
+# Runs only on the porter's branch, or by hand.
+name: Package porter (illumos)
+
+on:
+  push:
+    branches: ['claude/project-thread-4x1xdt']
+    paths: ['porter/**', '.github/workflows/porter.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: porter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            porter
+      - uses: vmactions/omnios-vm@v1
+        with:
+          usesh: true
+          run: |
+            bash porter/probe.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: porter/results/
