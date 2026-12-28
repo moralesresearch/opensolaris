@@ -126,6 +126,12 @@ class Port:
         self.recipe_diff = ''.join(difflib.unified_diff(base.splitlines(1), text.splitlines(1),
                                    f'a/{self.name}/PKGBUILD', f'b/{self.name}/PKGBUILD'))
 
+    def configlog(self):
+        """A failed configure explains itself only in config.log."""
+        for f in glob.glob(self.src + '/*/config.log'):
+            t = open(f, errors='replace').read().split('## Cache variables')[0]
+            self.log += '\n===== config.log\n' + t[-9000:]
+
     def patches(self):
         """Source patches kept in patches/PKG/, applied after prepare()."""
         done = []
@@ -221,6 +227,7 @@ class Port:
             for ph in ('sources', 'prepare', 'build', 'package'):
                 rc, out = self.phase(ph)
                 if rc:
+                    self.configlog()
                     break
                 if ph == 'prepare':
                     patched = self.patches()
