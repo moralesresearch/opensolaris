@@ -16,22 +16,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  probe:
+  pilot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
           sparse-checkout: |
             porter
-      - uses: vmactions/omnios-vm@v1
+      - uses: actions/checkout@v4
+        with:
+          repository: abdonmorales/voltos
+          path: voltos
+      # Third-party action (boots OmniOS in QEMU): pinned to a commit.
+      - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
         with:
           usesh: true
+          mem: 12288
           run: |
-            bash porter/probe.sh
+            bash porter/run-ci.sh $(cat porter/pilot.txt)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: probe
+          name: porter-results
           path: porter/results/

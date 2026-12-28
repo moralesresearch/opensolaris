@@ -1,0 +1,1 @@
+gtk2 libglade libart-lgpl orbit2 libgnomecanvas vte-legacy libwnck libunique
