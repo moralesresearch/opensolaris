@@ -155,7 +155,7 @@ class Port:
             for m in re.finditer(r['re'], tail, re.M):
                 g = [re.escape(x or '') for x in m.groups()]
                 if 'recipe' in r:
-                    act = (r['recipe'][0].replace('{0}', g[0] if g else ''), r['recipe'][1].replace('{0}', m.group(1) if g else ''))
+                    act = (r['recipe'][0].replace('{0}', g[0] if g else ''), r['recipe'][1].replace('{0}', (m.group(1) or '') if g else ''))
                     if act in self.recipe_subs or not re.search(act[0], open(self.start + '/PKGBUILD').read(), re.M):
                         continue
                     self.recipe_subs.append(act); what = 'recipe: ' + act[0]
@@ -331,7 +331,14 @@ todo = order(args.packages, args.recipes)
 print('order:', ' '.join(todo), flush=True)
 results = []
 for n in todo:
-    r = Port(n, args, args.repo).run()
+    port = Port(n, args, args.repo)
+    try:
+        r = port.run()
+    except Exception as e:   # a bug here must not cost the other packages
+        import traceback
+        r = dict(name=n, version='?', status='failed', attempts=0, seconds=0, rules=port.applied, patches=[], tests=None,
+                 review=None, deps_missing=[], error='porter: ' + traceback.format_exc()[-1500:])
+        args.state[n] = 'failed'
     results.append(r)
     print(f"{n:24} {r['status']:9} {r['attempts']} tries {r['seconds']:5}s  {' '.join(a['rule'] for a in r['rules'])}"
           f"  tests: {r['tests']}" + (f"  UNRESOLVED {r['unresolved']}" if r.get('unresolved') else ''), flush=True)
