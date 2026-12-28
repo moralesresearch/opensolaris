@@ -39,6 +39,13 @@ PC_PKG = {'xproto': 'xorgproto', 'kbproto': 'xorgproto', 'renderproto': 'xorgpro
           'xres': 'libXres', 'xcursor': 'libXcursor', 'xau': 'libXau', 'xscrnsaver': 'libXScrnSaver', 'xxf86vm': 'libXxf86vm', 'gl': 'MesaLib',
           'libgtop-2.0': 'libgtop', 'gnutls': 'gnutls', 'libpulse': 'pulseaudio', 'gdk-pixbuf-2.0': 'gdk-pixbuf2', 'icon-naming-utils': 'icon-naming-utils'}
 
+# names other systems define -> (header) or (value) for illumos
+UNDECLARED = {'LC_ALL': 'locale.h', 'LC_MESSAGES': 'locale.h', 'LC_NUMERIC': 'locale.h', 'LC_CTYPE': 'locale.h', 'LC_TIME': 'locale.h',
+              'PATH_MAX': 'limits.h', 'INT_MAX': 'limits.h', 'MAXPATHLEN': 'sys/param.h', 'MIN': 'sys/param.h', 'MAX': 'sys/param.h',
+              'errno': 'errno.h', 'SIGTERM': 'signal.h', 'SIGKILL': 'signal.h', 'WNOHANG': 'sys/wait.h', 'LOCK_EX': 'sys/file.h',
+              'FIONREAD': 'sys/filio.h', 'FIONBIO': 'sys/filio.h', 'TIOCSCTTY': 'sys/ttycom.h', 'M_PI': 'math.h',
+              'ACCESSPERMS': '=0777', 'ALLPERMS': '=07777', 'DEFFILEMODE': '=0666', 'NI_IDN': '=0', 'AI_IDN': '=0', 'MNT_DETACH': '=0'}
+
 RULES = [
  # --- linker: illumos ld is not GNU ld
  dict(id='ld-as-needed', re=r"(unrecognized option|unknown option|illegal option).*--?as-needed|--as-needed: No such|-O1,--as-needed",
@@ -58,6 +65,8 @@ RULES = [
  dict(id='common', re=r"multiply-defined|multiple definition of", env=('CFLAGS', '-fcommon'),
       why='old C with tentative definitions in headers', review=True),
  dict(id='pic', re=r"relocations remain against allocatable but non-writable", env=('CFLAGS', '-fPIC'), why='shared code must be PIC'),
+ dict(id='ld-gnu-flag-src', re=r"ld: (?:fatal: )?(?:unrecognized|unknown) option '?(--?[\w-]+)",
+      tree=(r"-Wl,{0}(?:=[^\s'\",]+)?", ''), why='GNU-only linker flag, set by the package'),
  # --- compiler: headers hide things unless asked
  dict(id='posix-pthread', re=r"too many arguments to function '(?:getpwuid_r|getpwnam_r|getgrgid_r|getgrnam_r|sigwait|ctime_r|asctime_r)'",
       env=('CPPFLAGS', '-D_POSIX_PTHREAD_SEMANTICS'), why='illumos keeps the pre-POSIX form by default'),
@@ -69,6 +78,12 @@ RULES = [
  dict(id='incompat-ptr', re=r"error:.*\[-Wincompatible-pointer-types\]", env=('CFLAGS', '-Wno-error=incompatible-pointer-types'),
       why='GCC 14 made this an error', review=True),
  dict(id='proto', re=r"error: implicit declaration of function '(%s)'" % PROTO, header=True, why='prototype not included on illumos'),
+ dict(id='undeclared', re=r"error: '(%s)' (?:undeclared|was not declared)" % '|'.join(UNDECLARED), undeclared=True,
+      why='defined elsewhere, or not at all, on illumos'),
+ dict(id='sh-local', re=r"autogen\.sh\[\d+\].*local: not found", recipe=(r"(?<![\w/ ] )(\s)\./autogen\.sh", r'\1bash ./autogen.sh'),
+      why='the script needs bash; /bin/sh is ksh93'),
+ dict(id='glib-gir', re=r"Couldn't find include 'G\w+-2\.0\.gir'", dep=['glib2-introspection'], why='glib introspection data is packaged separately'),
+ dict(id='am-nls', re=r"undefined or overquoted macro: AM_NLS", dep=['gettext-m4'], why='gettext m4 files are packaged separately'),
  # --- configure options
  dict(id='disable-option', re=r"Use --disable-([\w-]+) to disable", recipe=(r"\./configure(?! --disable-{0}\b)", './configure --disable-{0}'),
       why='configure names the option itself'),

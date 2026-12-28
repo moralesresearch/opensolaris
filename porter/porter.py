@@ -9,7 +9,7 @@ package that needed a change, OUT/changes/PKG.diff with exactly what changed.
 """
 import argparse, difflib, glob, json, os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from rules import RULES, HEADERS, HEADER_PKG, PC_PKG
+from rules import RULES, HEADERS, HEADER_PKG, PC_PKG, UNDECLARED
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PREFIX = '/opt/opensun'
@@ -60,14 +60,16 @@ class Repo:
         if not names:
             return ''
         r = sh(['pkgin', '-y', 'install'] + names)
-        if r.returncode == 0:
-            self.installed.update(names)
+        self.installed.update(n for n in names if sh(['pkg_info', '-e', n]).returncode == 0)
         return r.stdout
 
 
 def relocate(text):
     """Same recipe, own prefix: /usr belongs to the illumos base."""
-    return re.sub(r'/usr(?=[/"\s]|$)(?!/bin/(?:true|false|env))(?!/xpg)', PREFIX, text, flags=re.M)
+    for a, b in (('/usr/share/zoneinfo', '/usr/share/lib/zoneinfo'), ('/usr/share/hwdata', '/opt/local/share/hwdata'),
+                 ('/usr/share/gettext', '/opt/local/share/gettext'), ('/usr/share/aclocal', '/opt/local/share/aclocal')):
+        text = text.replace(a, b)
+    return re.sub(r'(?<!local)/usr(?=[/"\s]|$)(?!/bin/(?:true|false|env))(?!/xpg)(?!/share/lib/zoneinfo)', PREFIX, text, flags=re.M)
 
 
 def base_env(jobs):
@@ -87,7 +89,7 @@ class Port:
     def __init__(self, name, args, repo):
         self.name, self.args, self.repo = name, args, repo
         self.recipe = os.path.join(args.recipes, name)
-        self.applied, self.recipe_subs, self.env_add, self.headers, self.serial = [], [], {}, [], False
+        self.applied, self.recipe_subs, self.env_add, self.headers, self.serial, self.tree = [], [], {}, [], False, []
         self.secs = 0
         self.log = ''
 
@@ -123,6 +125,7 @@ class Port:
         for h in self.headers:
             self.env['CPPFLAGS'] += f' -include {h}'
         open(p, 'w').write(text)
+        self.tree_diff = ''
         self.recipe_diff = ''.join(difflib.unified_diff(base.splitlines(1), text.splitlines(1),
                                    f'a/{self.name}/PKGBUILD', f'b/{self.name}/PKGBUILD'))
 
@@ -131,6 +134,26 @@ class Port:
         for f in glob.glob(self.src + '/*/config.log'):
             t = open(f, errors='replace').read().split('## Cache variables')[0]
             self.log += '\n===== config.log\n' + t[-9000:]
+
+    def edit_tree(self):
+        """Rules that change the package's build files; the diff is kept."""
+        self.tree_diff = ''
+        for pat, rep in self.tree:
+            for root, _, files in os.walk(self.src):
+                for f in files:
+                    if f != 'configure' and not re.search(r'(^Makefile\.(in|am)|\.mk|^configure\.(ac|in)|^meson\.build|^CMakeLists\.txt)$', f):
+                        continue
+                    p = os.path.join(root, f)
+                    if os.path.islink(p):
+                        continue
+                    old = open(p, errors='surrogateescape').read()
+                    new = re.sub(pat, rep, old)
+                    if new != old:
+                        st = os.stat(p)
+                        open(p, 'w', errors='surrogateescape').write(new)
+                        os.utime(p, (st.st_atime, st.st_mtime))   # or automake reruns itself
+                        n = os.path.relpath(p, self.src)
+                        self.tree_diff += ''.join(difflib.unified_diff(old.splitlines(1), new.splitlines(1), 'a/' + n, 'b/' + n, n=1))
 
     def patches(self):
         """Source patches kept in patches/PKG/, applied after prepare()."""
@@ -159,6 +182,22 @@ class Port:
                     if act in self.recipe_subs or not re.search(act[0], open(self.start + '/PKGBUILD').read(), re.M):
                         continue
                     self.recipe_subs.append(act); what = 'recipe: ' + act[0]
+                elif 'tree' in r:
+                    act = (r['tree'][0].replace('{0}', g[0]), r['tree'][1])
+                    if act in self.tree:
+                        continue
+                    self.tree.append(act); what = 'build files: remove ' + m.group(1)
+                elif 'undeclared' in r:
+                    v = UNDECLARED[m.group(1)]
+                    if v[0] == '=':
+                        d = f'-D{m.group(1)}{v}'
+                        if d in self.env_add.setdefault('CPPFLAGS', []):
+                            continue
+                        self.env_add['CPPFLAGS'].append(d); what = d
+                    elif v in self.headers:
+                        continue
+                    else:
+                        self.headers.append(v); what = f'include {v} for {m.group(1)}'
                 elif 'env' in r:
                     var, words = r['env']
                     if words in self.env_add.setdefault(var, []):
@@ -235,6 +274,7 @@ class Port:
                     self.configlog()
                     break
                 if ph == 'prepare':
+                    self.edit_tree()
                     patched = self.patches()
             open(f"{self.args.out}/logs/{self.name}.{res['attempts']}.log", 'w').write(self.log)
             if rc == 0:
@@ -265,7 +305,7 @@ class Port:
         with open(f'{self.args.out}/changes/{self.name}.diff', 'w') as f:
             for a in self.applied:
                 f.write(f"# {a['rule']}: {a['what']}  ({a['why']})\n")
-            f.write(self.recipe_diff)
+            f.write(self.recipe_diff + self.tree_diff)
             for p in sorted(glob.glob(f'{HERE}/patches/{self.name}/*.patch')):
                 f.write(open(p).read())
 

@@ -63,7 +63,6 @@ poppler-glib	poppler
 krb5	mit-krb5
 gnome-menus2	gnome-menus
 gnome-menus	gnome-menus
-libcanberra-gtk2	libcanberra
 libtiff	tiff
 djvulibre	djvulibre-lib
 libsigc++	libsigc++

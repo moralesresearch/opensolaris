@@ -1,0 +1,4 @@
+#!/bin/bash
+# Arch's meson wrapper, for the porter's prefix (no LTO or PIE).
+exec meson setup --prefix /opt/opensun --libexecdir lib --sbindir bin --buildtype plain \
+    --auto-features enabled --wrap-mode nodownload "$@"
