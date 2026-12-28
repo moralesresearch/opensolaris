@@ -9,7 +9,7 @@ package that needed a change, OUT/changes/PKG.diff with exactly what changed.
 """
 import argparse, difflib, glob, json, os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from rules import RULES, HEADERS, HEADER_PKG
+from rules import RULES, HEADERS, HEADER_PKG, PC_PKG
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PREFIX = '/opt/opensun'
@@ -155,7 +155,7 @@ class Port:
             for m in re.finditer(r['re'], tail, re.M):
                 g = [re.escape(x or '') for x in m.groups()]
                 if 'recipe' in r:
-                    act = (r['recipe'][0].replace('{0}', g[0] if g else ''), r['recipe'][1])
+                    act = (r['recipe'][0].replace('{0}', g[0] if g else ''), r['recipe'][1].replace('{0}', m.group(1) if g else ''))
                     if act in self.recipe_subs or not re.search(act[0], open(self.start + '/PKGBUILD').read(), re.M):
                         continue
                     self.recipe_subs.append(act); what = 'recipe: ' + act[0]
@@ -182,9 +182,9 @@ class Port:
                 self.applied.append(dict(rule=r['id'], what=what, why=r['why'], review=r.get('review', False)))
                 return True
         # a missing pkg-config module or header that some package provides
-        for m in re.finditer(r"No package '([^']+)' found|Package '?([\w.+-]+)'?,? (?:required by|was not found)|fatal error: ([\w/.+-]+): No such file", tail):
+        for m in re.finditer(r"No package '([^']+)' found|Package '?([\w.+-]+)'?,? (?:required by|was not found|not found)|fatal error: ([\w/.+-]+): No such file", tail):
             mod, hdr = m.group(1) or m.group(2), m.group(3)
-            cands = ([mod, re.sub(r'-[\d.]+$', '', mod), 'lib' + mod] if mod else
+            cands = ([PC_PKG.get(mod, mod), mod, re.sub(r'-[\d.]+$', '', mod), 'lib' + mod] if mod else
                      [v for k, v in HEADER_PKG.items() if hdr.startswith(k)])
             for c in cands:
                 if c in self.repo.names and c not in self.repo.installed and self.dep([c]):
@@ -205,13 +205,18 @@ class Port:
         return '\n'.join(lines[j][:300] for j in keep)
 
     def run(self):
-        res = dict(name=self.name, attempts=0, status='', deps_missing=[], tests=None, linux_only=[])
+        res = dict(name=self.name, attempts=0, status='', deps_missing=[], stand_ins=[], tests=None, linux_only=[])
         info = sh(['bash', HERE + '/run-recipe.sh', 'info', self.recipe, '/x', '/x']).stdout
         res['version'] = re.search(r'pkgver=(.*)', info).group(1)
         for d in re.search(r'depends=(.*)', info).group(1).split():
             d = re.split('[<>=]', d)[0]
-            if os.path.exists(f'{self.args.recipes}/{d}/PKGBUILD') and d not in self.repo.map:
-                if self.args.state.get(d) != 'ok':
+            if self.args.state.get(d) == 'ok':
+                continue
+            if os.path.exists(f'{self.args.recipes}/{d}/PKGBUILD'):
+                kind, names = self.repo.lookup(d)
+                if kind == 'pkgsrc' and self.dep(names):
+                    res['stand_ins'].append(d)
+                else:
                     res['deps_missing'].append(d + ' (ours, not built)')
                 continue
             kind, names = self.repo.lookup(d)
@@ -287,7 +292,7 @@ class Port:
             return 'none'
         env = dict(os.environ, **self.env, DISPLAY=':99', PORTER_ENV='')
         try:
-            r = sh(['gmake', '-k', 'check'], cwd=os.path.dirname(mk[0]), env=env, timeout=600)
+            r = sh(['gmake', '-k', 'check'], cwd=os.path.dirname(mk[0]), env=env, timeout=300)
         except subprocess.TimeoutExpired:
             return 'timed out'
         open(f'{self.args.out}/logs/{self.name}.check.log', 'w').write(r.stdout)
@@ -306,7 +311,7 @@ def order(names, recipes):
         info = sh(['bash', HERE + '/run-recipe.sh', 'info', f'{recipes}/{n}', '/x', '/x']).stdout
         for d in re.search(r'depends=(.*)', info).group(1).split():
             d = re.split('[<>=]', d)[0]
-            if os.path.exists(f'{recipes}/{d}/PKGBUILD') and d not in args.repo.map:
+            if os.path.exists(f'{recipes}/{d}/PKGBUILD'):
                 visit(d)
         out.append(n)
     for n in names:

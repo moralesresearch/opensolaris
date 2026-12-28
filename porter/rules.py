@@ -32,6 +32,13 @@ NSL = 'gethostbyname|gethostbyaddr|getaddrinfo|getnameinfo|freeaddrinfo|gai_stre
 HEADER_PKG = {'popt.h': 'popt', 'gcrypt.h': 'libgcrypt', 'ltdl.h': 'libltdl', 'X11/extensions/': 'xorgproto',
               'krb5.h': 'mit-krb5', 'gpg-error.h': 'libgpg-error'}
 
+# missing pkg-config module -> pkgsrc package, where the names differ
+PC_PKG = {'xproto': 'xorgproto', 'kbproto': 'xorgproto', 'renderproto': 'xorgproto', 'xextproto': 'xorgproto', 'atk': 'at-spi2-core',
+          'inputproto': 'xorgproto', 'randrproto': 'xorgproto', 'fixesproto': 'xorgproto', 'damageproto': 'xorgproto', 'xrandr': 'libXrandr',
+          'sm': 'libSM', 'ice': 'libICE', 'x11': 'libX11', 'xext': 'libXext', 'xtst': 'libXtst', 'xft': 'libXft', 'xi': 'libXi', 'xt': 'libXt',
+          'xres': 'libXres', 'xcursor': 'libXcursor', 'xau': 'libXau', 'xscrnsaver': 'libXScrnSaver', 'xxf86vm': 'libXxf86vm', 'gl': 'MesaLib',
+          'libgtop-2.0': 'libgtop', 'gnutls': 'gnutls', 'libpulse': 'pulseaudio', 'gdk-pixbuf-2.0': 'gdk-pixbuf2', 'icon-naming-utils': 'icon-naming-utils'}
+
 RULES = [
  # --- linker: illumos ld is not GNU ld
  dict(id='ld-as-needed', re=r"(unrecognized option|unknown option|illegal option).*--?as-needed|--as-needed: No such|-O1,--as-needed",
@@ -62,6 +69,9 @@ RULES = [
  dict(id='incompat-ptr', re=r"error:.*\[-Wincompatible-pointer-types\]", env=('CFLAGS', '-Wno-error=incompatible-pointer-types'),
       why='GCC 14 made this an error', review=True),
  dict(id='proto', re=r"error: implicit declaration of function '(%s)'" % PROTO, header=True, why='prototype not included on illumos'),
+ # --- configure options
+ dict(id='disable-option', re=r"Use --disable-([\w-]+) to disable", recipe=(r"\./configure(?! --disable-{0}\b)", './configure --disable-{0}'),
+      why='configure names the option itself'),
  # --- tools and dependencies
  dict(id='parallel', re=r"No rule to make target .*(?:\.h|\.c)'|\.lo' is not a valid libtool object", jobs=True, why='makefile is not parallel-safe'),
  dict(id='xml-parser', re=r"XML::Parser perl module is required", dep=['p5-XML-Parser'], why='intltool needs it'),

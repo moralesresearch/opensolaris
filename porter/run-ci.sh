@@ -7,7 +7,7 @@ pkg install -q build-essential || pkg install -q system/header system/header/hea
 export PATH=/var/tmp/porter/bin:/opt/local/gcc13/bin:/opt/local/gnu/bin:/opt/local/sbin:/opt/local/bin:/usr/bin:/usr/sbin:/sbin
 pkgin -y install gcc13 gmake gsed gtar-base coreutils findutils gawk grep patch diffutils \
     pkg-config python313 autoconf automake libtool-base intltool git-base gettext-tools xz bzip2 \
-    gtk-doc gnome-common p5-XML-Parser modular-xorg-server xauth >/var/tmp/pkgin.log 2>&1 || tail -20 /var/tmp/pkgin.log
+    gtk-doc gnome-common p5-XML-Parser modular-xorg-server xauth xorgproto >/var/tmp/pkgin.log 2>&1 || tail -20 /var/tmp/pkgin.log
 mkdir -p /var/tmp/porter/bin results
 for t in make:gmake sed:gsed tar:gtar patch:gpatch awk:gawk grep:ggrep diff:gdiff find:gfind install:ginstall python3:python3.13; do
     p=$(command -v ${t#*:}) && ln -sf "$p" /var/tmp/porter/bin/${t%%:*} || echo "no ${t#*:}"
@@ -21,6 +21,6 @@ python3 -u porter.py --recipes ../voltos/packages --out results --tests "$@"
 [ -x after.sh ] && ./after.sh
 cat results/report.md
 # Results also go to the job log, for readers that cannot fetch artifacts.
-(cd results && gtar czf - report.md results.json changes logs $(ls *.png 2>/dev/null)) > /var/tmp/r.tgz
+(cd results && gtar czf - report.md results.json changes $(cd . ; ls logs/*.log | grep -v check) $(ls *.png 2>/dev/null)) > /var/tmp/r.tgz
 echo "RESULTS-BEGIN"; base64 -w 200 /var/tmp/r.tgz; echo "RESULTS-END"
 exit 0
